@@ -1,0 +1,21 @@
+# 更新日志
+
+## 0.2.2 — 2026-12-28
+
+- 单独建库（`whalelife-plugin-selfcare`）：自诊 + 自我迭代 + 自我唤醒，父插件 `selfcare`，两个子插件。
+- **自我迭代（selfcare/loop）0.1.3**：定时推进加 in-flight 守卫 —— 上一轮还排在会话里没跑完时，不再到点又推一条（以前会排在队列里，跑完后变成重复的一轮）。
+
+## 0.2.1
+
+- 自诊：巡检快照（插件 / 休眠 / 服务端口 / 额度）、修复动作（`reload_plugin` / `start_service`）、修复档三档（observe / ask / auto）、`POST /plugins/selfcare/tick`、修复留痕。
+- 自我迭代：自动推进（定时往会话排一轮）、自批。
+- 自我唤醒迁成 selfcare 子插件（`selfcare/wake`），路由 `/plugins/selfcare/wake/*`。
+
+## 0.2.0
+
+- 自诊（父）上线；子插件 自我迭代（loop）、自我唤醒（wake）。
+
+## 0.1.0
+
+- 自我迭代（loop）：loop_status / loop_start / loop_round / loop_close，停的档三档、边界档三档。
+- 自我唤醒（wake）：到点自己开一轮。
