@@ -29,7 +29,7 @@ function keep(rel) {
   if (parts.some(part => part.startsWith('.'))) return false;
   const file = parts.at(-1);
   if (SENSITIVE_FILE.test(file)) return false;
-  if (file.includes('.bak-')) return false;
+  if (/\.bak[-_]/.test(file)) return false;
   return true;
 }
 
@@ -66,7 +66,7 @@ if (!paths.includes('plugin.yaml') || !paths.includes('index.ts')) throw Error('
 for (const name of ['loop', 'wake']) {
   if (!paths.includes('sub/' + name + '/plugin.yaml') || !paths.includes('sub/' + name + '/index.ts')) throw Error('缺少子插件：' + name);
 }
-if (paths.some(p => p.includes('/data/') || /\.bak-/.test(p))) throw Error('排除清单漏了：' + paths.find(p => p.includes('/data/') || /\.bak-/.test(p)));
+if (paths.some(p => p.includes('/data/') || /\.bak[-_]/.test(p))) throw Error('排除清单漏了：' + paths.find(p => p.includes('/data/') || /\.bak[-_]/.test(p)));
 
 const files = [];
 for (const path of paths) {
