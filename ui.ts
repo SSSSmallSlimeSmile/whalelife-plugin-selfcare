@@ -21,7 +21,7 @@ const BOUNDARY_LABEL: Record<string, string> = { careful: "谨", normal: "常", 
 const STATUS_LABEL: Record<string, string> = { running: "进行中", done: "完成", stopped: "停手" };
 
 const STOP_DESC: Record<string, string> = {
-  confirm: "每走完一轮就停下来，等小幽说「继续」才走下一轮。你在旁边看着的时候用这一档。",
+  confirm: "每走完一轮就停下来，等你说「继续」才走下一轮。你在旁边看着的时候用这一档。",
   rounds: "一口气跑满设定的轮数（或到点）才收工，中间不等你。默认档。",
   self: "由我自己判断「做完了没有」，做完就收尾；每轮都留账，你随时能叫停。",
 };
@@ -75,11 +75,11 @@ export function renderSelfcarePage(loops: any[], cfg: SelfcareCfg, title = "自�
             .join("")}</ol></details>`
         : "";
       return (
-        `<tr><td><code>${esc(l.id)}</code></td>` +
-        `<td><span class="sc-st sc-st-${esc(l.status)}">${esc(STATUS_LABEL[l.status] ?? l.status)}</span></td>` +
-        `<td>${esc(l.round)} / ${esc(l.maxRounds)}</td>` +
-        `<td>${esc(STOP_LABEL[l.stopMode] ?? l.stopMode)}</td>` +
-        `<td>${esc(BOUNDARY_LABEL[l.boundary] ?? l.boundary)}</td>` +
+        `<tr><td class="sc-id"><code>${esc(l.id)}</code></td>` +
+        `<td class="sc-nw"><span class="sc-st sc-st-${esc(l.status)}">${esc(STATUS_LABEL[l.status] ?? l.status)}</span></td>` +
+        `<td class="sc-nw">${esc(l.round)} / ${esc(l.maxRounds)}</td>` +
+        `<td class="sc-nw">${esc(STOP_LABEL[l.stopMode] ?? l.stopMode)}</td>` +
+        `<td class="sc-nw">${esc(BOUNDARY_LABEL[l.boundary] ?? l.boundary)}</td>` +
         `<td class="sc-task">${esc(l.task)}${last}${details}</td>` +
         `<td class="sc-time">${esc(fmtTime(l.updatedAt ?? l.createdAt))}</td></tr>`
       );
@@ -103,7 +103,7 @@ export function renderSelfcarePage(loops: any[], cfg: SelfcareCfg, title = "自�
 <link rel="stylesheet" href="/ui/styles.css">
 <style>
 body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);margin:0}
-.sc-wrap{padding:22px 26px;max-width:1080px}
+.sc-wrap{padding:22px 30px;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
 .sc-lead{margin:0 0 16px;color:var(--muted);font-size:13px}
 .sc-lead code{background:var(--accent-soft);color:var(--accent);padding:2px 6px;border-radius:6px;font-size:12px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin:0 0 16px;overflow:hidden}
@@ -113,11 +113,13 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-sum{font-size:12px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap}
 .sc-sum b{color:var(--text);font-weight:600}
 .sc-table{width:100%;border-collapse:collapse;font-size:13px}
-.sc-table th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:0 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
-.sc-table td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.sc-table th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:0 16px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.sc-table td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .sc-table tr:last-child td{border-bottom:none}
 .sc-table code{font-size:12px;color:var(--muted)}
-.sc-task{word-break:break-word}
+.sc-table td.sc-nw,.sc-table td.sc-id{white-space:nowrap}
+.sc-table th:last-child,.sc-table td:last-child{padding-right:0}
+.sc-task{word-break:break-word;white-space:normal;width:100%;min-width:280px}
 .sc-time{color:var(--muted);font-size:12px;white-space:nowrap}
 .sc-last{color:var(--muted);font-size:12.5px;margin-top:4px;word-break:break-word}
 .sc-last b{color:var(--text);font-weight:600}
@@ -151,16 +153,6 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 <body><div class="sc-wrap">
 <p class="sc-lead">工具在子插件「自我迭代」里：<code>loop_status</code> <code>loop_start</code> <code>loop_round</code> <code>loop_close</code>。这一页只记账、调档——下面的设置是<b>下一回起循环时的默认档</b>，已经跑着的循环照它自己起时的档走。</p>
 
-<section class="panel"><div class="panel-header"><h2>循环账</h2>
-<div class="sc-sum"><span>进行中 <b>${running}</b></span><span>完成 <b>${done}</b></span><span>停手 <b>${stopped}</b></span><span>共 <b>${totalRounds}</b> 轮</span></div>
-</div><div class="panel-body">
-<table class="sc-table"><thead><tr><th>id</th><th>状态</th><th>轮</th><th>停的档</th><th>边界档</th><th>任务</th><th>最近更新</th></tr></thead><tbody>${
-    rows ||
-    '<tr><td colspan="7" class="sc-empty">还没有循环长任务。要起一个，跟我说「替我循环做某事」，我判断是循环长任务就会先跟你确认，再 loop_start。</td></tr>'
-  }</tbody></table>
-<div class="sc-actions"><button class="btn" id="purge">清掉已结束的循环</button><button class="btn" id="pumpbtn" title="跟定时器同一个动作：到点的循环，现在往会话排一轮">现在推一轮</button><span id="pmsg"></span></div>
-</div></section>
-
 <section class="panel"><div class="panel-header"><h2>设置</h2></div><div class="panel-body">
 
 <div class="sc-block">
@@ -184,8 +176,8 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 </div>
 
 <div class="opts">
-  <label class="optcard"><input type="checkbox" id="self_approve"${selfApprove ? " checked" : ""}><div><b>自批（含确认步骤的链自己确认）</b><small>开着时，循环里遇到带确认步骤的链（写文件、执行命令、发消息、发声）我自己确认、不停下来等你；每一轮的 did 里写明「自批」，你回来能在账里看到我替你点过哪些。关着时，那一步会停下来等小幽。默认关。</small></div></label>
-  <label class="optcard"><input type="checkbox" id="auto_advance"${autoAdvance ? " checked" : ""}><div><b>自动推进（定时唤醒做下一轮）</b><small>开着时，循环还在跑（停的档不是「一问一答」）而且这一阵没动静了，就每过下面的间隔往当前会话排一条「接着做下一轮」，不用等小幽发消息；一次只推一个循环，到上限就催我收工。关着时只能靠我或小幽来推。默认开。</small></div></label>
+  <label class="optcard"><input type="checkbox" id="self_approve"${selfApprove ? " checked" : ""}><div><b>自批（含确认步骤的链自己确认）</b><small>开着时，循环里遇到带确认步骤的链（写文件、执行命令、发消息、发声）我自己确认、不停下来等你；每一轮的 did 里写明「自批」，你回来能在账里看到我替你点过哪些。关着时，那一步会停下来等你。默认关。</small></div></label>
+  <label class="optcard"><input type="checkbox" id="auto_advance"${autoAdvance ? " checked" : ""}><div><b>自动推进（定时唤醒做下一轮）</b><small>开着时，循环还在跑（停的档不是「一问一答」）而且这一阵没动静了，就每过下面的间隔往当前会话排一条「接着做下一轮」，不用等你发消息；一次只推一个循环，到上限就催我收工。关着时只能靠我或你来推。默认开。</small></div></label>
 </div>
 
 <div class="sc-block">
@@ -196,6 +188,16 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 
 <div class="sc-actions"><button class="btn primary" id="save">保存</button><span id="msg"></span></div>
 </div></section>
+<section class="panel"><div class="panel-header"><h2>循环账</h2>
+<div class="sc-sum"><span>进行中 <b>${running}</b></span><span>完成 <b>${done}</b></span><span>停手 <b>${stopped}</b></span><span>共 <b>${totalRounds}</b> 轮</span></div>
+</div><div class="panel-body">
+<table class="sc-table"><thead><tr><th>id</th><th>状态</th><th>轮</th><th>停的档</th><th>边界档</th><th>任务</th><th>最近更新</th></tr></thead><tbody>${
+    rows ||
+    '<tr><td colspan="7" class="sc-empty">还没有循环长任务。要起一个，跟我说「替我循环做某事」，我判断是循环长任务就会先跟你确认，再 loop_start。</td></tr>'
+  }</tbody></table>
+<div class="sc-actions"><button class="btn" id="purge">清掉已结束的循环</button><button class="btn" id="pumpbtn" title="跟定时器同一个动作：到点的循环，现在往会话排一轮">现在推一轮</button><span id="pmsg"></span></div>
+</div></section>
+
 </div>
 <script>
 (function(){
@@ -280,8 +282,8 @@ export type HomeInput = {
 const REPAIR_MODES = ["observe", "ask", "auto"] as const;
 const REPAIR_LABEL: Record<string, string> = { observe: "只记", ask: "问过再修", auto: "自主修" };
 const REPAIR_DESC: Record<string, string> = {
-  observe: "巡检只写快照：谁不健康、哪个服务没在听。不动手，修不修由小幽或我说了算。默认档。",
-  ask: "巡检发现不健康只记成待修；小幽或我点头才调 selfcare_repair 动手（一次一个，过确认）。",
+  observe: "巡检只写快照：谁不健康、哪个服务没在听。不动手，修不修由你或我说了算。默认档。",
+  ask: "巡检发现不健康只记成待修；你或我点头才调 selfcare_repair 动手（一次一个，过确认）。",
   auto: "巡检发现「已启用的插件不在 active」或「服务的端口不在听」，自己 reload / 起服务；只做这两样，留痕；同一个目标 10 分钟两次不成就不再试。",
 };
 
@@ -341,7 +343,7 @@ export function renderSelfcareHomePage(d: HomeInput): string {
   const repairRows = repairs
     .map(
       (r: any) =>
-        `<tr><td class="sc-time">${esc(fmtTime(r.at))}</td><td><code>${esc(r.action)}</code></td><td><code>${esc(r.target)}</code></td>` +
+        `<tr><td class="sc-time">${esc(fmtTime(r.at))}</td><td class="sc-nw"><code>${esc(r.action)}</code></td><td class="sc-nw"><code>${esc(r.target)}</code></td>` +
         `<td>${r.ok ? '<span class="sc-st sc-st-done">成</span>' : '<span class="sc-st sc-st-stopped">没成</span>'}</td>` +
         `<td class="sc-task">${esc(r.detail || "")} <span class="sc-dimtxt">(${esc(r.by || "")})</span></td></tr>`,
     )
@@ -356,7 +358,7 @@ export function renderSelfcareHomePage(d: HomeInput): string {
 <link rel="stylesheet" href="/ui/styles.css">
 <style>
 body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);margin:0}
-.sc-wrap{padding:22px 26px;max-width:1080px}
+.sc-wrap{padding:22px 30px;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
 .sc-lead{margin:0 0 16px;color:var(--muted);font-size:13px}
 .sc-lead b{color:var(--text);font-weight:600}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin:0 0 16px;overflow:hidden}
@@ -385,11 +387,13 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-quota{font-size:12.5px;color:var(--muted);margin:4px 0}
 .sc-dimtxt{color:var(--muted);font-size:12px}
 .sc-table{width:100%;border-collapse:collapse;font-size:13px}
-.sc-table th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:0 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
-.sc-table td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.sc-table th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:0 16px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.sc-table td{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
 .sc-table tr:last-child td{border-bottom:none}
 .sc-table code{font-size:12px;color:var(--muted)}
-.sc-task{word-break:break-word}
+.sc-table td.sc-nw,.sc-table td.sc-id{white-space:nowrap}
+.sc-table th:last-child,.sc-table td:last-child{padding-right:0}
+.sc-task{word-break:break-word;white-space:normal;width:100%;min-width:280px}
 .sc-time{color:var(--muted);font-size:12px;white-space:nowrap}
 .sc-st{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
 .sc-st-done{background:rgba(45,157,120,.12);color:var(--green)}
@@ -410,7 +414,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 @media (max-width:640px){.sc-wrap{padding:14px}.sc-table{display:block;overflow-x:auto}}
 </style></head>
 <body><div class="sc-wrap">
-<p class="sc-lead"><b>自诊</b>是勘的自主层：没人催也能自己看见、自己判断、自己动手的那一层。干活的都在子插件里，点进去用；这一页是总览——巡检快照、修复档位、修复留痕。</p>
+<p class="sc-lead"><b>自诊</b>是我的自主层：没人催也能自己看见、自己判断、自己动手的那一层。干活的都在子插件里，点进去用；这一页是总览——巡检快照、修复档位、修复留痕。</p>
 
 <section class="panel"><div class="panel-header"><h2>子插件</h2></div><div class="panel-body">
 <div class="sc-subs">
@@ -424,7 +428,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
   </div>
   <div class="sc-sub">
     <h3>自我唤醒 <code>selfcare/wake</code></h3>
-    <p>到点自己开一轮：按分页的间隔、内容、会话投一轮；用户的话永远排在前面。分页各有一套定时器和上限。</p>
+    <p>到点自己开一轮：按分页的间隔、内容、会话投一轮；你的话永远排在前面。分页各有一套定时器和上限。</p>
     <div class="sc-tools"><code>self_wake_status</code><code>self_wake_now</code></div>
     <div class="sc-sum"><span>分页 <b>${esc(wake.profiles ?? 0)}</b></span><span>开着 <b>${esc(wake.enabled ?? 0)}</b></span></div>
     <p>间隔、唤醒内容、落哪条会话都在它自己的页面里设。</p>

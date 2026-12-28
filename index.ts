@@ -1,11 +1,11 @@
-/*! WhaleLife「自诊」：勘的自主层，父插件（selfcare）。
+/*! WhaleLife「自诊」：我的自主层，父插件（selfcare）。
  *
  * 管什么：巡检（看自己）、修复（修自己：只 reload 插件 / 起服务）、留痕；子插件「自我迭代」「自我唤醒」。
  * 不管什么：改配置改权限、装卸别人的插件、重启宿主（那是第三档，派别的 agent 做）。
  *
  * 修复档位（repair_mode，存 data/config.json）
  *   observe  只记   巡检只写快照，不动手（默认）
- *   ask      问过再修  巡检发现不健康只记成待修，由小幽或我点头（selfcare_repair）再动
+ *   ask      问过再修  巡检发现不健康只记成待修，由你或我点头（selfcare_repair）再动
  *   auto     自主修  巡检发现「已启用的插件不在 active」或「服务的端口不在听」，
  *                    自己 reload / 起服务；只做这两样，留痕；同一目标 10 分钟两次不成就不再试。
  *
@@ -62,7 +62,8 @@ type RepairRecord = { at: string; by: string; action: string; target: string; ok
 
 function readJson<T>(file: string, fallback: T): T {
   try {
-    return JSON.parse(readFileSync(file, "utf8")) as T;
+    // 宿主写的配置带 BOM，不剥掉 JSON.parse 直接挂
+    return JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as T;
   } catch {
     return fallback;
   }
@@ -89,9 +90,16 @@ function normCfg(raw: any): Cfg {
 
 /** 宿主自己的 HTTP 地址与登录密码（读宿主 config/config.json）。 */
 function hostWeb(): { base: string; password: string } {
-  const c = readJson<any>(join(HOST_ROOT, "config", "config.json"), {});
+  // 读不到 / 没写端口就明说，不猜 9270——猜错会打到别的实例上。
+  let c: any;
+  try {
+    c = JSON.parse(readFileSync(join(HOST_ROOT, "config", "config.json"), "utf8").replace(/^\uFEFF/, ""));
+  } catch (error: any) {
+    throw new Error(`无法确认本实例地址：读不到宿主 config/config.json（${error?.message ?? error}）`);
+  }
   const host = String(c?.web?.host ?? "127.0.0.1");
-  const port = Number(c?.web?.port) || 9270;
+  const port = Number(c?.web?.port);
+  if (!Number.isFinite(port) || port <= 0) throw new Error("无法确认本实例地址：宿主 config.json 里没有 web.port");
   const h = host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
   return { base: `http://${h}:${port}`, password: String(c?.web?.password ?? "") };
 }

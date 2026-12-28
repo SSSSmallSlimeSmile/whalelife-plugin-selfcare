@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.2.4 — 2026-12-28
+
+- 自诊：读配置先剥 BOM（宿主写的 config.json 带 BOM，JSON.parse 直接抛错，端口会被猜回 9270）。
+- 自诊：读不到宿主 config/config.json 或没有 web.port 时，明确报「无法确认本实例地址」，不再默认 9270。
+- 页面：容器撑满居中，表格列不折行（修复留痕的动作/目标列）。
+- 去掉个人称呼，文案改成你我。
+
 ## 0.2.3 — 2026-12-28
 
 - 三个插件分三个仓库：自诊 = whalelife-plugin-selfcare（本仓库）；自我迭代 = whalelife-plugin-selfcare-loop；自我唤醒 = whalelife-plugin-wake。

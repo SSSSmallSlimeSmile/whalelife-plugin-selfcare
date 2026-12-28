@@ -1,7 +1,7 @@
 id: selfcare
 name: 自诊
-description: 勘的自主层：巡检自己、修自己（只 reload 插件 / 起服务）、留痕；子插件「自我迭代」转循环任务、「自我唤醒」到点自己开一轮。父插件常驻。
-version: 0.2.3
+description: 我的自主层：巡检自己、修自己（只 reload 插件 / 起服务）、留痕；子插件「自我迭代」转循环任务、「自我唤醒」到点自己开一轮。父插件常驻。
+version: 0.2.4
 apiVersion: "1.0.0"
 depends: [web, tools]
 console:
