@@ -1,13 +1,13 @@
 /*! WhaleLife「自诊」：我的自主层，父插件（selfcare）。
  *
- * 管什么：巡检（看自己）、修复（修自己：只 reload 插件 / 起服务）、留痕；子插件「自我迭代」「自我唤醒」。
+ * 管什么：巡检（看自己）、修复（修自己：只 reload 插件；起服务只在手动点名时做）、留痕；子插件「自我迭代」「自我唤醒」。
  * 不管什么：改配置改权限、装卸别人的插件、重启宿主（那是第三档，派别的 agent 做）。
  *
  * 修复档位（repair_mode，存 data/config.json）
  *   observe  只记   巡检只写快照，不动手（默认）
  *   ask      问过再修  巡检发现不健康只记成待修，由你或我点头（selfcare_repair）再动
  *   auto     自主修  巡检发现「已启用的插件不在 active」或「服务的端口不在听」，
- *                    自己 reload / 起服务；只做这两样，留痕；同一目标 10 分钟两次不成就不再试。
+ *                    自己 reload 不健康的插件（不起服务）；留痕；同一目标 10 分钟两次不成就不再试。
  *
  * 巡检数据来源：宿主自己的 HTTP（127.0.0.1:9270，登录 cookie 从 config/config.json 的 web.password 取）：
  *   GET /api/status、GET /api/plugin-hibernation；服务看 data/services.json 里的端口；
@@ -429,28 +429,32 @@ export async function apply(ctx: Context) {
     }
   };
 
-  /** 自主修（档位 auto 时由定时巡检调用）：只修两类，同一目标 10 分钟内最多两次。 */
+  /** 自主修（档位 auto 时由定时巡检调用）：只 reload 不健康的插件（不起服务），同一目标 10 分钟内最多两次。 */
   const autoRepair = async (snap: Snapshot): Promise<RepairRecord[]> => {
     const done: RepairRecord[] = [];
     const recent = loadRepairs().filter((r) => Date.now() - Date.parse(r.at) < 10 * 60_000);
     const tried = (target: string) => recent.filter((r) => r.target === target).length;
     for (const u of snap.plugins.unhealthy) {
+      if (!u.id) continue;
       if (SELF_IDS.has(u.id)) continue;
       if (u.id === "(宿主)") continue;
       if (tried(u.id) >= 2) continue;
-      const rec = await doRepair("reload_plugin", u.id, "auto");
+      let rec: RepairRecord;
+      try {
+        rec = await doRepair("reload_plugin", u.id, "auto");
+      } catch (error: any) {
+        // 记一笔、不拖累后面的目标（比如 repairs.json 写不进去时 doRepair 会抛）
+        rec = { at: new Date().toISOString(), by: "auto", action: "reload_plugin", target: u.id, ok: false, detail: `修复出错：${error?.message ?? error}` };
+        log(`自主修：reload ${u.id} 出错 → ${rec.detail}`);
+        done.push(rec);
+        continue;
+      }
+      recent.push(rec);
       log(`自主修：reload ${u.id} → ${rec.ok ? "成" : rec.detail}`);
       done.push(rec);
     }
-    for (const s of snap.services) {
-      if (s.up !== false) continue;
-      const def = loadServices().find((d) => d.name === s.name);
-      if (!def?.start) continue;
-      if (tried(s.name) >= 2) continue;
-      const rec = await doRepair("start_service", s.name, "auto");
-      log(`自主修：起 ${s.name} → ${rec.ok ? "成" : rec.detail}`);
-      done.push(rec);
-    }
+    // 服务不起：起外部程序会弹窗、是替人做了决定。自主修只管 reload 插件；
+    // 服务没在听就照实留在快照里显示「没在跑」，要起得手动点或对助手说一声。
     return done;
   };
 

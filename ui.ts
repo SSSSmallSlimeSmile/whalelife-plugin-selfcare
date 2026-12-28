@@ -286,7 +286,7 @@ const REPAIR_LABEL: Record<string, string> = { observe: "只记", ask: "问过�
 const REPAIR_DESC: Record<string, string> = {
   observe: "巡检只写快照：谁不健康、哪个服务没在听。不动手，修不修由你或我说了算。默认档。",
   ask: "巡检发现不健康只记成待修；你或我点头才调 selfcare_repair 动手（一次一个，过确认）。",
-  auto: "巡检发现「已启用的插件不在 active」或「服务的端口不在听」，自己 reload / 起服务；只做这两样，留痕；同一个目标 10 分钟两次不成就不再试。",
+  auto: "巡检发现「已启用的插件不在 active」，自己 reload 插件；不起服务（服务没在听只记着「没在跑」，要起得你手动点或说一声）；留痕；同一个目标 10 分钟两次不成就不再试。",
 };
 
 export function renderSelfcareHomePage(d: HomeInput): string {
