@@ -5,3 +5,6 @@ data/
 *.before-*
 
 commit-msg*.txt
+
+# 子插件单独仓库（whalelife-plugin-selfcare-loop / whalelife-plugin-wake），装到 sub/
+sub/

@@ -22,7 +22,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = root;
 
 const SENSITIVE_FILE = /^(?:credentials?|cookies?|secrets?|tokens?)(?:\.(?:json|txt|ya?ml|sqlite|db))?$|^(?:id_rsa|id_ecdsa|id_ed25519)$|\.(?:key|pfx|p12|ppk|jks|kdbx|sqlite|db|log|wlpkg\.gz)$/i;
-const DROP_DIRS = new Set(['data', '.tmp', '.artifacts', '.git', 'node_modules', 'scripts', 'tests', 'work', 'runs']);
+const DROP_DIRS = new Set(['data', '.tmp', '.artifacts', '.git', 'node_modules', 'scripts', 'tests', 'work', 'runs', 'sub']);
 
 function keep(rel) {
   const parts = rel.split('/');
@@ -63,9 +63,6 @@ if (!statSync(join(source, 'index.ts'), { throwIfNoEntry: false })) throw Error(
 
 const paths = walk(source).sort();
 if (!paths.includes('plugin.yaml') || !paths.includes('index.ts')) throw Error('缺少清单或入口');
-for (const name of ['loop', 'wake']) {
-  if (!paths.includes('sub/' + name + '/plugin.yaml') || !paths.includes('sub/' + name + '/index.ts')) throw Error('缺少子插件：' + name);
-}
 if (paths.some(p => p.includes('/data/') || /\.bak[-_]/.test(p))) throw Error('排除清单漏了：' + paths.find(p => p.includes('/data/') || /\.bak[-_]/.test(p)));
 
 const files = [];

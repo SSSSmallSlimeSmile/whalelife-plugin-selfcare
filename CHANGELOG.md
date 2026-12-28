@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.2.3 — 2026-12-28
+
+- 三个插件分三个仓库：自诊 = whalelife-plugin-selfcare（本仓库）；自我迭代 = whalelife-plugin-selfcare-loop；自我唤醒 = whalelife-plugin-wake。
+- 父包不再内置 `sub/`；子插件单独装到 `plugins/selfcare/sub/loop`、`sub/wake`。
+
 ## 0.2.2 — 2026-12-28
 
 - 单独建库（`whalelife-plugin-selfcare`）：自诊 + 自我迭代 + 自我唤醒，父插件 `selfcare`，两个子插件。

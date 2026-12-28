@@ -11,9 +11,17 @@
 
 ## 装
 
-把 `selfcare-x.y.z.wlpkg.gz` 交给 WhaleLife 的商店 / 插件页安装，或解压到 `<宿主>/plugins/selfcare/`，重启或 reload。
+三个插件分三个仓库、三个包：
 
-父插件常驻（不声明 `hibernation`）；两个子插件是独立进程，跟着父插件一起加载。
+| 插件 | 仓库 | 装到 |
+|---|---|---|
+| 自诊（父） | 本仓库 `whalelife-plugin-selfcare` | `<宿主>/plugins/selfcare/` |
+| 自我迭代 | [whalelife-plugin-selfcare-loop](https://github.com/SSSSmallSlimeSmile/whalelife-plugin-selfcare-loop) | `<宿主>/plugins/selfcare/sub/loop/` |
+| 自我唤醒 | [whalelife-plugin-wake](https://github.com/SSSSmallSlimeSmile/whalelife-plugin-wake) | `<宿主>/plugins/selfcare/sub/wake/` |
+
+先装「自诊」，再装两个子插件。本包只含父插件（`selfcare-x.y.z.wlpkg.gz`）。
+
+父插件常驻（不声明 `hibernation`）；两个子插件是独立进程。
 
 ## 自诊（父插件 `selfcare`）
 
