@@ -39,7 +39,7 @@
 
 | 工具 | 权限 | 干什么 |
 |---|---|---|
-| `selfcare_snapshot` | safe | 巡检一遍：`/api/status`、`/api/plugin-hibernation`、`data/services.json` 里的端口、额度（读 agents 的 `quota.json` 与 buddy-credits 的 `history.json`）。写 `data/status.json`，回一段摘要。 |
+| `selfcare_snapshot` | safe | 巡检一遍：`/api/status`、`/api/plugin-hibernation`、`data/services.json` 里的端口、额度（读 agents 各子插件的 `quota.json` 与 buddy-credits 的 `history.json`）。**服务与额度按白名单来**：对应的插件不在就不显示。写 `data/status.json`，回一段摘要。 |
 | `selfcare_repair` | ask | `action` 只能是 `reload_plugin`（给插件 id，**不修自己**）或 `start_service`（给 services.json 里的服务名）。改配置、装卸插件、重启宿主都不做。 |
 
 ### 页面 `/plugins/selfcare/`
@@ -60,6 +60,18 @@
 ```
 
 `start` 只写能直接起的（`lnk` / `exe`）；起不了的写 `start: null` 并在 `note` 里说明用哪个插件工具起。
+
+### 白名单：有就显示，没有就不出现
+
+快照里的**服务**和**额度**不是人人都有。每项绑一个插件 id（`plugin` 字段，或代码里 `SERVICE_PLUGIN` 表兜底）：巡检时先看宿主 `/api/status` 的插件列表，**对应插件没装或停用，这一项就不显示、不查端口、也不自动修**。`plugin: null` 表示不是插件（比如本机代理），这时**看程序在不在**：`start.exe` / `start.lnk` 指的文件不存在就不显示、也不修（程序搬走了这项自己消失）。
+
+| 项 | 要哪个插件在 |
+|---|---|
+| 服务 marvis / comfy / voice-gsv / canvas / ear | `agents/marvis` / `comfy` / `voice-gsv` / `thinking-space/canvas` / `ear` |
+| 额度 codex / marvis / dsh / antigravity / opencode | `agents/codex`、`agents/marvis`、`agents/dsh`、`agents/antigravity`、`agents/opencode` |
+| 额度 workbuddy（积分） | `buddy-credits` |
+
+别人装了什么就看到什么；没装的不会留下「不在听」的空壳。拿不到插件列表（宿主连不上）时照常全显示，宁可多显示不误藏。
 
 ## 自我迭代（`selfcare/loop`）
 

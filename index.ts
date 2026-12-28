@@ -11,10 +11,11 @@
  *
  * 巡检数据来源：宿主自己的 HTTP（127.0.0.1:9270，登录 cookie 从 config/config.json 的 web.password 取）：
  *   GET /api/status、GET /api/plugin-hibernation；服务看 data/services.json 里的端口；
- *   额度读 agents 的 quota.json 与 buddy-credits 的 history.json（都只读本地文件）。
+ *   额度读 agents 各子插件的 quota.json 与 buddy-credits 的 history.json（都只读本地文件）。
+ *   服务和额度都有白名单：对应插件不在（没装/停用）就不显示、不查、不修（见 SERVICE_PLUGIN 与 quotaLines）。
  */
 import type { Context } from "../../core/context.ts";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect } from "node:net";
@@ -31,13 +32,15 @@ const HOST_ROOT = resolve(HERE, "..", "..");
 
 const REPAIR_MODES = ["observe", "ask", "auto"] as const;
 type RepairMode = (typeof REPAIR_MODES)[number];
-type Cfg = { repair_mode: RepairMode; check_minutes: number };
-const CFG_DEFAULTS: Cfg = { repair_mode: "observe", check_minutes: 15 };
+type Cfg = { repair_mode: RepairMode; check_minutes: number; check_enabled: boolean };
+const CFG_DEFAULTS: Cfg = { repair_mode: "observe", check_minutes: 15, check_enabled: true };
 const SELF_IDS = new Set(["selfcare", "selfcare/loop", "selfcare/wake"]);
 
 type ServiceDef = {
   name: string;
   label?: string;
+  /** 这项对应的插件 id：没装（或停用）就不显示、不查、不修。写 null 表示不是插件（照服务名单照常显示）。 */
+  plugin?: string | null;
   check?: { port?: number; host?: string };
   start?: { lnk?: string; exe?: string; args?: string[] } | null;
   wait_seconds?: number;
@@ -85,7 +88,7 @@ function normCfg(raw: any): Cfg {
     : CFG_DEFAULTS.repair_mode;
   const n = Number(input.check_minutes);
   const cm = Number.isFinite(n) ? Math.min(120, Math.max(5, Math.round(n))) : CFG_DEFAULTS.check_minutes;
-  return { repair_mode: rm, check_minutes: cm };
+  return { repair_mode: rm, check_minutes: cm, check_enabled: input.check_enabled !== false };
 }
 
 /** 宿主自己的 HTTP 地址与登录密码（读宿主 config/config.json）。 */
@@ -187,25 +190,89 @@ function saveRepair(rec: RepairRecord) {
   writeJson(REPAIRS_FILE, list.slice(-100));
 }
 
-/** 额度一行字：读本地文件（agents 的 quota.json、buddy-credits 的 history.json）。 */
-function quotaLines(): string[] {
-  const out: string[] = [];
-  const qf = (rel: string) => readJson<any>(join(HOST_ROOT, "plugins", rel), null);
-  const codex = qf("agents/sub/codex/data/quota.json");
-  if (codex?.kind === "rate_limits") {
-    const w = (x: any, n: string) => (x && typeof x.usedPercent === "number" ? `${n} ${Math.round(x.usedPercent)}%` : "");
-    const parts = [w(codex.primary, "5h"), w(codex.secondary, "7d")].filter(Boolean);
-    if (parts.length) out.push(`codex · ${parts.join(" · ")}${codex.plan ? ` · ${codex.plan}` : ""}`);
+/** 服务名 → 对应的插件（services.json 里没写 plugin 时按这张表兜底）。不是插件的（plugin: null，比如本机代理）看程序在不在。 */
+const SERVICE_PLUGIN: Record<string, string> = {
+  marvis: "agents/marvis",
+  comfy: "comfy",
+  "voice-gsv": "voice-gsv",
+  canvas: "thinking-space/canvas",
+  ear: "ear",
+};
+
+/** 这一项要哪个插件在（null = 不绑插件）。 */
+function servicePlugin(s: ServiceDef): string | null {
+  if (s.plugin === null) return null;
+  if (typeof s.plugin === "string" && s.plugin) return s.plugin;
+  return SERVICE_PLUGIN[s.name] ?? null;
+}
+
+/** 白名单：绑了插件的项，插件不在（没装 / 已停用）就不显示、不查端口、也不修；
+ *  不是插件的（plugin: null，比如本机代理），看程序在不在——start.exe / start.lnk 指的文件不存在就不显示。 */
+function serviceAllowed(s: ServiceDef, installed: Set<string> | null): boolean {
+  const need = servicePlugin(s);
+  if (!installed) return true; // 宿主都连不上就照常全显示，宁可多显示
+  if (need) return installed.has(need);
+  const prog = s.start?.exe || s.start?.lnk;
+  return !prog || existsSync(prog);
+}
+
+/** 现在装着的插件 id（启用的才算）；拿不到就返回 null（那就照常全显示，宁可多显示不误藏）。 */
+async function installedIds(): Promise<Set<string> | null> {
+  try {
+    const st = await hostCall("/api/status");
+    if (!st.ok || !Array.isArray(st.json?.plugins)) return null;
+    const list: any[] = st.json.plugins;
+    return new Set(list.filter((p) => p?.enabled !== false).map((p) => String(p?.id ?? "")));
+  } catch {
+    return null;
   }
-  const marvis = qf("agents/sub/marvis/data/quota.json");
-  if (marvis?.kind === "wallet" && marvis.available != null)
-    out.push(`marvis · 剩 ${marvis.available}${marvis.total != null ? ` / 共 ${marvis.total}` : ""}`);
-  const buddy = qf("buddy-credits/data/history.json");
-  if (buddy && typeof buddy === "object") {
-    const key = Object.keys(buddy)[0];
-    const arr = key ? (buddy as any)[key] : null;
-    const last = Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null;
-    if (last && typeof last.total === "number") out.push(`workbuddy · 积分 ${last.total}`);
+}
+
+/** 额度一行字：读各子插件的 quota.json 与 buddy-credits 的 history.json；对应插件不在就不读。 */
+function quotaLines(installed: Set<string> | null): string[] {
+  const out: string[] = [];
+  const has = (id: string) => !installed || installed.has(id);
+  const qf = (rel: string) => readJson<any>(join(HOST_ROOT, "plugins", rel), null);
+  const wan = (n: number) => (Math.abs(n) >= 1e4 ? `${Math.round((n / 1e4) * 10) / 10}万` : String(Math.round(n * 100) / 100));
+
+  if (has("agents/codex")) {
+    const q = qf("agents/sub/codex/data/quota.json");
+    if (q?.kind === "rate_limits") {
+      const w = (x: any, n: string) => (x && typeof x.usedPercent === "number" ? `${n} 剩 ${Math.max(0, 100 - Math.round(x.usedPercent))}%` : "");
+      const parts = [w(q.primary, "5h"), w(q.secondary, "7d")].filter(Boolean);
+      if (parts.length) out.push(`codex · ${parts.join(" · ")}${q.plan ? ` · ${q.plan}` : ""}`);
+    }
+  }
+  if (has("agents/marvis")) {
+    const q = qf("agents/sub/marvis/data/quota.json");
+    if (q?.kind === "wallet" && q.available != null)
+      out.push(`marvis · 剩 ${wan(q.available)}${q.total != null ? ` / 共 ${wan(q.total)}` : ""}`);
+  }
+  if (has("agents/dsh")) {
+    const q = qf("agents/sub/dsh/data/quota.json");
+    if (q?.kind === "balance" && q.amount != null)
+      out.push(`dsh · 余额 ${q.unit === "CNY" ? "¥" : q.unit === "USD" ? "$" : ""}${Math.round(Number(q.amount) * 100) / 100}`);
+  }
+  if (has("agents/antigravity")) {
+    const q = qf("agents/sub/antigravity/data/quota.json");
+    if (q?.kind === "buckets" && Array.isArray(q.items)) {
+      const parts = q.items.map((b: any) => `${b?.name ?? "剩"}剩 ${Math.round(Number(b?.remainingPercent) || 0)}%`);
+      if (parts.length) out.push(`antigravity · ${parts.join(" · ")}${q.note ? ` · ${q.note}` : ""}`);
+    }
+  }
+  if (has("agents/opencode")) {
+    const q = qf("agents/sub/opencode/data/quota.json");
+    if (q?.kind === "usage" && q.prompts != null)
+      out.push(`opencode · ${q.prompts} 次${q.tokens != null ? ` · ${wan(q.tokens)} tokens` : ""}${q.note ? ` · ${q.note}` : ""}`);
+  }
+  if (has("buddy-credits")) {
+    const buddy = qf("buddy-credits/data/history.json");
+    if (buddy && typeof buddy === "object") {
+      const key = Object.keys(buddy)[0];
+      const arr = key ? (buddy as any)[key] : null;
+      const last = Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null;
+      if (last && typeof last.total === "number") out.push(`workbuddy · 积分 ${last.total}`);
+    }
   }
   return out;
 }
@@ -219,9 +286,13 @@ async function inspect(): Promise<Snapshot> {
     services: [],
     quota: [],
   };
+  let installed: Set<string> | null = null;
   try {
     const st = await hostCall("/api/status");
-    const list: any[] = Array.isArray(st.json?.plugins) ? st.json.plugins : [];
+    if (!st.ok) throw new Error(`宿主 /api/status 回 HTTP ${st.status}`);
+    if (!Array.isArray(st.json?.plugins)) throw new Error("宿主 /api/status 没回插件清单");
+    const list: any[] = st.json.plugins;
+    installed = new Set(list.filter((p) => p?.enabled !== false).map((p) => String(p?.id ?? "")));
     snap.plugins.total = list.length;
     for (const p of list) {
       const state = String(p?.status ?? "");
@@ -252,12 +323,13 @@ async function inspect(): Promise<Snapshot> {
     /* 休眠快照拿不到就算了，不影响别的 */
   }
   for (const s of loadServices()) {
+    if (!serviceAllowed(s, installed)) continue;
     const port = Number(s.check?.port);
     let up: boolean | null = null;
     if (Number.isFinite(port) && port > 0) up = await portUp(port, s.check?.host || "127.0.0.1");
     snap.services.push({ name: s.name, label: s.label || s.name, up, ...(s.note ? { note: s.note } : {}) });
   }
-  snap.quota = quotaLines();
+  snap.quota = quotaLines(installed);
   return snap;
 }
 
@@ -292,7 +364,11 @@ async function doRepair(action: string, target: string, by: string): Promise<Rep
       }
     } else if (action === "start_service") {
       const def = loadServices().find((s) => s.name === target);
+      const need = def ? servicePlugin(def) : null;
+      const ids = need ? await installedIds() : null;
       if (!def) detail = `服务名单里没有 ${target}`;
+      else if (need && ids && !ids.has(need)) detail = `${target} 要的插件 ${need} 没装（或已停用），不修`;
+      else if (!need && def.start && !existsSync(def.start.exe || def.start.lnk || "")) detail = `${target} 的程序不在（${def.start.exe || def.start.lnk}），不修`;
       else if (!def.start) detail = `${target} 没有起法（${def.note ?? "用插件自己的工具起"}）`;
       else {
         const cmd = def.start.lnk || def.start.exe;
@@ -305,6 +381,10 @@ async function doRepair(action: string, target: string, by: string): Promise<Rep
             ["-NoProfile", "-Command", `Start-Process -FilePath '${String(cmd).replace(/'/g, "''")}'`],
             { stdio: "ignore", windowsHide: true },
           );
+          let spawnErr = "";
+          child.on("error", (e: any) => {
+            spawnErr = String(e?.message ?? e);
+          });
           child.unref();
           const port = Number(def.check?.port);
           const waitMs = Math.min(90, Math.max(1, Number(def.wait_seconds) || 20)) * 1000;
@@ -320,6 +400,10 @@ async function doRepair(action: string, target: string, by: string): Promise<Rep
             await sleep(2000);
             ok = true;
             detail = "已执行 Start-Process（没有端口可验）";
+          }
+          if (spawnErr) {
+            ok = false;
+            detail = `起不来（spawn 失败）：${spawnErr}`;
           }
         }
       }
@@ -379,7 +463,14 @@ export async function apply(ctx: Context) {
   };
 
   const arm = () => {
-    if (timer) clearInterval(timer);
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    if (!cfg.check_enabled) {
+      log(`定时巡检关着（手动巡检照常能用）· 修复档=${cfg.repair_mode}`);
+      return;
+    }
     timer = setInterval(
       () => void tick().catch((error: any) => log(`巡检出错：${error?.message ?? String(error)}`)),
       Math.max(1, cfg.check_minutes) * 60_000,

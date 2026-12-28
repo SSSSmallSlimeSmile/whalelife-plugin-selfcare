@@ -146,6 +146,8 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .optcard small{display:block;font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:3px;word-break:break-word}
 .optcard:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
 .sc-actions{margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.sc-toggle{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
+.sc-toggle input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
 #msg,#pmsg{font-size:13px;color:var(--green)}
 .sc-err{color:#dc2626}
 @media (max-width:640px){.sc-wrap{padding:14px}.sc-table{display:block;overflow-x:auto}.opts{grid-template-columns:1fr}}
@@ -273,7 +275,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 export type HomeInput = {
   loops?: any[];
   snapshot?: any | null;
-  cfg?: { repair_mode?: string; check_minutes?: number };
+  cfg?: { repair_mode?: string; check_minutes?: number; check_enabled?: boolean };
   repairs?: any[];
   services?: any[];
   wake?: { profiles?: number; enabled?: number } | null;
@@ -300,9 +302,13 @@ export function renderSelfcareHomePage(d: HomeInput): string {
   const repairMode = (REPAIR_MODES as readonly string[]).includes(String(cfg.repair_mode)) ? String(cfg.repair_mode) : "observe";
   const repairIdx = Math.max(0, REPAIR_MODES.indexOf(repairMode as any));
   const checkMinutes = Math.min(120, Math.max(5, Math.round(Number(cfg.check_minutes) || 15)));
+  const checkEnabled = cfg.check_enabled !== false;
+const checkDesc = (m: number) => `开着：每 ${m} 分钟自己巡检一遍，修复档「自主修」才顺手修，其它档只记不改。关着：到点不跑，手动「巡检一次」「按当前修复档跑一次」照常能用。`;
   const repairs: any[] = Array.isArray(d.repairs) ? d.repairs.slice(-12).reverse() : [];
 
-  let snapBody = '<p class="sc-empty">还没巡检过。点下面「巡检一次」，或等定时器到点（每 ' + esc(checkMinutes) + " 分钟）。</p>";
+  let snapBody = checkEnabled
+    ? '<p class="sc-empty">还没巡检过。点下面「巡检一次」，或等定时器到点（每 ' + esc(checkMinutes) + " 分钟）。</p>"
+    : '<p class="sc-empty">还没巡检过。定时巡检关着，点下面「巡检一次」。</p>';
   if (snap) {
     const p = snap.plugins || {};
     const hb = snap.hibernate || {};
@@ -400,6 +406,15 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-st-stopped{background:rgba(129,134,150,.14);color:var(--muted)}
 .sc-empty{color:var(--muted);font-size:13px;padding:2px 0;margin:0}
 .sc-block{margin:0 0 18px}
+.sc-sw-row{display:flex;align-items:center;gap:12px;margin:6px 0 0}
+.sc-sw{position:relative;flex:none;width:50px;height:26px;padding:0;border:none;border-radius:999px;background:#c7ccd4;cursor:pointer;transition:background .18s ease;font:inherit}
+.sc-sw:hover{filter:brightness(1.03)}
+.sc-sw.on{background:var(--accent)}
+.sc-sw-knob{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:left .18s ease}
+.sc-sw.on .sc-sw-knob{left:27px}
+.sc-sw-txt{font-size:15px;color:var(--muted)}
+.sc-sw.on + .sc-sw-txt{color:var(--text,inherit);font-weight:600}
+
 .sc-block-h{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;margin-bottom:2px}
 .sc-cur{color:var(--accent);font-weight:600}
 .sc-range{width:100%;max-width:520px;accent-color:var(--accent);height:24px;cursor:pointer;display:block}
@@ -444,6 +459,11 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 
 <section class="panel"><div class="panel-header"><h2>修复档位</h2></div><div class="panel-body">
 <div class="sc-block">
+  <div class="sc-block-h">定时巡检</div>
+  <div class="sc-sw-row"><button type="button" class="sc-sw${checkEnabled ? " on" : ""}" id="check_switch" role="switch" aria-checked="${checkEnabled ? "true" : "false"}" aria-label="定时巡检"><span class="sc-sw-knob"></span></button><span class="sc-sw-txt" id="check_state">${checkEnabled ? "开 · 到点自己巡检" : "关 · 只靠手动"}</span></div>
+  <p class="sc-desc" id="check_desc">${checkDesc(checkMinutes)}</p>
+</div>
+<div class="sc-block">
   <div class="sc-block-h">修复档 <span class="sc-cur" id="repair_name">${REPAIR_LABEL[REPAIR_MODES[repairIdx]]}</span></div>
   <input class="sc-range" type="range" id="repair_mode" min="0" max="2" step="1" value="${repairIdx}" aria-label="修复档">
   <div class="sc-ticks" id="repair_ticks">${modeTicks}</div>
@@ -452,7 +472,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 <div class="sc-block">
   <div class="sc-block-h">巡检间隔 <span class="sc-cur" id="check_val">${esc(checkMinutes)}</span> 分钟</div>
   <input class="sc-range" type="range" id="check_minutes" min="5" max="120" step="5" value="${esc(checkMinutes)}" aria-label="巡检间隔（分钟）">
-  <p class="sc-desc">多久自己巡检一次（5–120 分钟，默认 15）。巡检很轻：读一次 /api/status、看几个端口，不调模型。只要一档「自主修」开着，到点巡检才会动手。</p>
+  <p class="sc-desc">多久自己巡检一次（5–120 分钟，默认 15）。巡检很轻：读一次 /api/status、看几个端口，不调模型。修复档选「自主修」时，巡检才会动手。</p>
 </div>
 <div class="sc-actions"><button class="btn primary" id="save">保存</button><span id="msg"></span></div>
 </div></section>
@@ -477,19 +497,23 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
     document.getElementById("repair_desc").textContent=RM_DESC[RM[i]];
     paintTicks(document.getElementById("repair_ticks"), i);
   }
-  function paintCm(){ document.getElementById("check_val").textContent=cmEl.value; }
-  rmEl.oninput=paintRm; cmEl.oninput=paintCm; paintRm(); paintCm();
+  function paintCm(){ document.getElementById("check_val").textContent=cmEl.value; var d=document.getElementById("check_desc"); if(d) d.textContent="开着：每 "+cmEl.value+" 分钟自己巡检一遍，修复档「自主修」才顺手修，其它档只记不改。关着：到点不跑，手动「巡检一次」「按当前修复档跑一次」照常能用。"; }
+  var ceOn=${checkEnabled ? "true" : "false"}, ceBtn=document.getElementById("check_switch");
+  function paintCe(){ if(!ceBtn) return; ceBtn.className="sc-sw"+(ceOn?" on":""); ceBtn.setAttribute("aria-checked",ceOn?"true":"false"); var st=document.getElementById("check_state"); if(st) st.textContent=ceOn?"开 · 到点自己巡检":"关 · 只靠手动"; }
+  rmEl.oninput=paintRm; cmEl.oninput=paintCm; paintRm(); paintCm(); paintCe();
 
-  document.getElementById("save").onclick=async function(){
-    var msg=document.getElementById("msg");
-    var body={repair_mode:RM[Number(rmEl.value)||0], check_minutes:Number(cmEl.value)};
+  var msg=document.getElementById("msg");
+  async function saveCfg(){
+    var body={repair_mode:RM[Number(rmEl.value)||0], check_minutes:Number(cmEl.value), check_enabled: ceOn};
     try{
       var r=await fetch("/plugins/selfcare/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       var j=await r.json();
       msg.className=j.ok?"":"sc-err";
-      msg.textContent=j.ok?"已保存（巡检间隔 "+j.config.check_minutes+" 分钟，修复档 "+RM_NAME[j.config.repair_mode]+"）":"保存失败："+(j.error||"");
+      msg.textContent=j.ok?"已保存（定时巡检 "+(j.config.check_enabled?"开":"关")+"，巡检间隔 "+j.config.check_minutes+" 分钟，修复档 "+RM_NAME[j.config.repair_mode]+"）":"保存失败："+(j.error||"");
     }catch(e){ msg.className="sc-err"; msg.textContent="保存失败："+(e&&e.message||e); }
-  };
+  }
+  document.getElementById("save").onclick=saveCfg;
+  if(ceBtn) ceBtn.onclick=async function(){ ceOn=!ceOn; paintCe(); await saveCfg(); };
 
   var ins=document.getElementById("inspect"), imsg=document.getElementById("imsg");
   if(ins) ins.onclick=async function(){

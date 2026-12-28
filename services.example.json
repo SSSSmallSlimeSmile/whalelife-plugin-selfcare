@@ -1,27 +1,38 @@
 {
-  "note": "自诊巡检看的服务名单。照这份复制到 data/services.json 再改：check 看端口在不在听；start 只写能直接起的（lnk / exe），起不了的写 null 并在 note 里说明用哪个插件工具起。",
+  "note": "自诊巡检看的服务名单。照这份复制到 data/services.json 再改：check 看端口在不在听；start 只写能直接起的（lnk / exe），起不了的写 null 并在 note 里说明用哪个插件工具起。plugin 写这项对应的插件 id（没装 / 停用就不显示、不修）；不是插件的写 null，这时看 start.exe / start.lnk 指的程序在不在（不在就不显示、不修）。",
   "services": [
     {
       "name": "marvis",
       "label": "Marvis",
-      "check": { "port": 10123 },
-      "start": { "lnk": "D:\\Softwares\\Marvis.lnk" },
+      "check": {
+        "port": 10123
+      },
+      "start": {
+        "lnk": "D:\\Softwares\\Marvis.lnk"
+      },
       "wait_seconds": 30,
-      "note": "Start-Process <你的 Marvis.lnk 路径>"
+      "note": "Start-Process <你的 Marvis.lnk 路径>",
+      "plugin": "agents/marvis"
     },
     {
       "name": "comfy",
       "label": "ComfyUI",
-      "check": { "port": 8188 },
+      "check": {
+        "port": 8188
+      },
       "start": null,
-      "note": "用 comfy 插件的 comfy_start 工具起"
+      "note": "用 comfy 插件的 comfy_start 工具起",
+      "plugin": "comfy"
     },
     {
       "name": "voice-gsv",
       "label": "嗓子引擎",
-      "check": { "port": 9880 },
+      "check": {
+        "port": 9880
+      },
       "start": null,
-      "note": "调嗓子接口或 speak 会自动拉起；闲置会自己停"
+      "note": "调嗓子接口或 speak 会自动拉起；闲置会自己停",
+      "plugin": "voice-gsv"
     }
   ]
 }
