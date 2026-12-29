@@ -11,6 +11,7 @@ export type SelfcareCfg = {
   self_approve?: boolean;
   auto_advance?: boolean;
   advance_minutes?: number;
+  report_every_round?: boolean;
 };
 
 const STOP = ["confirm", "rounds", "self"] as const;
@@ -27,7 +28,7 @@ const STOP_DESC: Record<string, string> = {
 };
 
 const BOUNDARY_DESC: Record<string, string> = {
-  careful: "只调我自己已有的工具（读写文件、查资料、跑技能），不派无头 agent。",
+  careful: "真约束：定时推进推来的那一轮按「只读」权限跑——只放安全工具，写文件 / 执行命令 / 派无头 agent 会被宿主挡下（记 loop_round / loop_close 是安全的，照样能记）。只对心跳推来的那一轮生效；你自己发消息那一轮照常。",
   normal: "可以派无头 agent（codex / marvis / antigravity / dsh / workbuddy / opencode），可以 reload 插件、起服务。",
   loose: "还可以让别的 agent 重启宿主（只此一次、先留 note）。改配置和权限、装卸别人的插件，哪一档都不做。",
 };
@@ -92,6 +93,7 @@ export function renderSelfcarePage(loops: any[], cfg: SelfcareCfg, title = "自�
   const selfApprove = cfg.self_approve === true;
   const autoAdvance = cfg.auto_advance !== false;
   const advMinutes = Math.min(120, Math.max(1, Math.round(Number(cfg.advance_minutes) || 10)));
+  const reportEvery = cfg.report_every_round === true;
 
   const stopTicks = STOP.map((x) => `<span${x === STOP[stopIdx] ? ' class="on"' : ""}>${STOP_LABEL[x]}</span>`).join("");
   const bndTicks = BOUNDARY.map(
@@ -103,7 +105,7 @@ export function renderSelfcarePage(loops: any[], cfg: SelfcareCfg, title = "自�
 <link rel="stylesheet" href="/ui/styles.css">
 <style>
 body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);margin:0}
-.sc-wrap{padding:22px 30px;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
+.sc-wrap{padding:22px clamp(14px,2.2vw,30px);width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
 .sc-lead{margin:0 0 16px;color:var(--muted);font-size:13px}
 .sc-lead code{background:var(--accent-soft);color:var(--accent);padding:2px 6px;border-radius:6px;font-size:12px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin:0 0 16px;overflow:hidden}
@@ -131,7 +133,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-hist summary{cursor:pointer;color:var(--muted);font-size:12px}
 .sc-hist ol{margin:6px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);line-height:1.7}
 .sc-hist li b{color:var(--text);font-weight:600}
-.sc-block{margin:0 0 18px}
+.sc-block{margin:0 0 18px;min-width:0}
 .sc-block-h{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;margin-bottom:2px}
 .sc-cur{color:var(--accent);font-weight:600}
 .sc-range{width:100%;max-width:520px;accent-color:var(--accent);height:24px;cursor:pointer;display:block}
@@ -139,7 +141,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-ticks .on{color:var(--accent);font-weight:600}
 .sc-desc{margin:4px 0 0;font-size:12.5px;color:var(--muted);line-height:1.6;max-width:640px;min-height:2.6em}
 .sc-dim{opacity:.5}
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin:6px 0 4px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px;margin:6px 0 4px}
 .optcard{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;min-width:0}
 .optcard input{margin-top:3px;accent-color:var(--accent);flex:none}
 .optcard b{display:block;font-size:13.5px;font-weight:600;color:var(--text)}
@@ -150,13 +152,24 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-toggle input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
 #msg,#pmsg{font-size:13px;color:var(--green)}
 .sc-err{color:#dc2626}
+.sc-sw-row{display:flex;align-items:center;gap:12px;margin:6px 0 0}
+.sc-sw{position:relative;flex:none;width:50px;height:26px;padding:0;border:none;border-radius:999px;background:#c7ccd4;cursor:pointer;transition:background .18s ease;font:inherit}
+.sc-sw.on{background:var(--accent)}
+.sc-sw-knob{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:left .18s ease}
+.sc-sw.on .sc-sw-knob{left:27px}
+.sc-sw-txt{font-size:15px;color:var(--muted)}
+.sc-sw.on + .sc-sw-txt{color:var(--text,inherit);font-weight:600}
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:0 28px;align-items:start}
+.sc-grid>*{min-width:0}
+.sc-grid>.opts,.sc-grid>.sc-actions,.sc-grid>.sc-own{grid-column:1/-1}
+.sc-tbl{overflow-x:auto;max-width:100%}
 @media (max-width:640px){.sc-wrap{padding:14px}.sc-table{display:block;overflow-x:auto}.opts{grid-template-columns:1fr}}
 </style></head>
 <body><div class="sc-wrap">
 <p class="sc-lead">工具在子插件「自我迭代」里：<code>loop_status</code> <code>loop_start</code> <code>loop_round</code> <code>loop_close</code>。这一页只记账、调档——下面的设置是<b>下一回起循环时的默认档</b>，已经跑着的循环照它自己起时的档走。</p>
 
 <section class="panel"><div class="panel-header"><h2>设置</h2></div><div class="panel-body">
-
+<div class="sc-grid">
 <div class="sc-block">
   <div class="sc-block-h">停的档 <span class="sc-cur" id="stop_name">${STOP_LABEL[STOP[stopIdx]]}</span></div>
   <input class="sc-range" type="range" id="stop_mode" min="0" max="2" step="1" value="${stopIdx}" aria-label="停的档">
@@ -188,15 +201,22 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
   <p class="sc-desc">多久推一轮（1–120 分钟，默认 10）：到点了、循环还在跑、而且上一轮和上次推进都过了这个间隔，才往会话排一条定时唤醒；推过重新计时。停的档是一问一答的循环不会被自动推。</p>
 </div>
 
+<div class="sc-block">
+  <div class="sc-block-h">每轮报 <span class="sc-cur" id="report_state">${reportEvery ? "开" : "关"}</span></div>
+  <div class="sc-sw-row"><button type="button" class="sc-sw${reportEvery ? " on" : ""}" id="report_switch" role="switch" aria-checked="${reportEvery ? "true" : "false"}" aria-label="每轮报"><span class="sc-sw-knob"></span></button><span class="sc-sw-txt" id="report_txt">${reportEvery ? "开 · 有结论就报" : "关 · 不吭声"}</span></div>
+  <p class="sc-desc">开着时，定时唤醒推来的那句话里会多一句「这轮完事有结论就报一句」；没结论不吭声。默认关。</p>
+</div>
+
+</div>
 <div class="sc-actions"><button class="btn primary" id="save">保存</button><span id="msg"></span></div>
 </div></section>
 <section class="panel"><div class="panel-header"><h2>循环账</h2>
 <div class="sc-sum"><span>进行中 <b>${running}</b></span><span>完成 <b>${done}</b></span><span>停手 <b>${stopped}</b></span><span>共 <b>${totalRounds}</b> 轮</span></div>
 </div><div class="panel-body">
-<table class="sc-table"><thead><tr><th>id</th><th>状态</th><th>轮</th><th>停的档</th><th>边界档</th><th>任务</th><th>最近更新</th></tr></thead><tbody>${
+<div class="sc-tbl"><table class="sc-table"><thead><tr><th>id</th><th>状态</th><th>轮</th><th>停的档</th><th>边界档</th><th>任务</th><th>最近更新</th></tr></thead><tbody>${
     rows ||
     '<tr><td colspan="7" class="sc-empty">还没有循环长任务。要起一个，跟我说「替我循环做某事」，我判断是循环长任务就会先跟你确认，再 loop_start。</td></tr>'
-  }</tbody></table>
+  }</tbody></table></div>
 <div class="sc-actions"><button class="btn" id="purge">清掉已结束的循环</button><button class="btn" id="pumpbtn" title="跟定时器同一个动作：到点的循环，现在往会话排一轮">现在推一轮</button><span id="pmsg"></span></div>
 </div></section>
 
@@ -209,6 +229,9 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
   var BND=["careful","normal","loose"];
   var BND_NAME={careful:"谨",normal:"常",loose:"放"};
   var BND_DESC={careful:${JSON.stringify(BOUNDARY_DESC.careful)},normal:${JSON.stringify(BOUNDARY_DESC.normal)},loose:${JSON.stringify(BOUNDARY_DESC.loose)}};
+  var rpOn=${reportEvery ? "true" : "false"}, rpBtn=document.getElementById("report_switch");
+  function paintRp(){ if(!rpBtn) return; rpBtn.className="sc-sw"+(rpOn?" on":""); rpBtn.setAttribute("aria-checked",rpOn?"true":"false"); var t=document.getElementById("report_state"); if(t) t.textContent=rpOn?"开":"关"; var x=document.getElementById("report_txt"); if(x) x.textContent=rpOn?"开 · 有结论就报":"关 · 不吭声"; }
+  if(rpBtn) rpBtn.onclick=function(){ rpOn=!rpOn; paintRp(); };
   var stopEl=document.getElementById("stop_mode"), bndEl=document.getElementById("boundary"), maxEl=document.getElementById("max_rounds");
   function paintTicks(box,i){ var c=box.children; for(var k=0;k<c.length;k++) c[k].className = (k===i ? "on" : ""); }
   function paintStop(){
@@ -229,11 +252,11 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
   var advEl=document.getElementById("advance_minutes");
   function paintAdv(){ if(advEl) document.getElementById("advance_val").textContent=advEl.value; }
   if(advEl) advEl.oninput=paintAdv;
-  paintStop(); paintBnd(); paintMax(); paintAdv();
+  paintStop(); paintBnd(); paintMax(); paintAdv(); paintRp();
 
   document.getElementById("save").onclick=async function(){
     var msg=document.getElementById("msg");
-    var body={stop_mode:STOP[Number(stopEl.value)||0], max_rounds:Number(maxEl.value), boundary:BND[Number(bndEl.value)||0], self_approve:document.getElementById("self_approve").checked, auto_advance:document.getElementById("auto_advance").checked, advance_minutes:Number(document.getElementById("advance_minutes").value)};
+    var body={stop_mode:STOP[Number(stopEl.value)||0], max_rounds:Number(maxEl.value), boundary:BND[Number(bndEl.value)||0], self_approve:document.getElementById("self_approve").checked, auto_advance:document.getElementById("auto_advance").checked, advance_minutes:Number(document.getElementById("advance_minutes").value), report_every_round: rpOn};
     try{
       var r=await fetch("/plugins/selfcare/loop/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       var j=await r.json();
@@ -275,9 +298,10 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 export type HomeInput = {
   loops?: any[];
   snapshot?: any | null;
-  cfg?: { repair_mode?: string; check_minutes?: number; check_enabled?: boolean };
+  cfg?: { repair_mode?: string; check_minutes?: number; check_enabled?: boolean; reload_allow?: string[] };
   repairs?: any[];
   services?: any[];
+  plugins?: { id: string; status?: string }[] | null;
   wake?: { profiles?: number; enabled?: number } | null;
 };
 
@@ -303,6 +327,18 @@ export function renderSelfcareHomePage(d: HomeInput): string {
   const repairIdx = Math.max(0, REPAIR_MODES.indexOf(repairMode as any));
   const checkMinutes = Math.min(120, Math.max(5, Math.round(Number(cfg.check_minutes) || 15)));
   const checkEnabled = cfg.check_enabled !== false;
+  const reloadAllow: string[] = Array.isArray(cfg.reload_allow) ? cfg.reload_allow : [];
+  const allowSet = new Set(reloadAllow);
+  const pluginList: { id: string; status?: string }[] = Array.isArray(d.plugins) ? d.plugins : [];
+  const knownIds = new Set(pluginList.map((p) => p.id));
+  const extraAllow = reloadAllow.filter((id) => !knownIds.has(id));
+  const allowRow = (id: string, on: boolean, note: string) =>
+    '<label class="sc-allow-row"><button type="button" class="sc-sw' + (on ? ' on' : '') + '" data-id="' + esc(id) + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(id) + ' 允许自主修"><span class="sc-sw-knob"></span></button><span class="sc-allow-id">' + esc(id) + '</span><span class="sc-dimtxt">' + esc(note) + '</span></label>';
+  const allowRows = pluginList.map((p) => allowRow(p.id, allowSet.has(p.id), p.status || "")).join("")
+    + extraAllow.map((id) => allowRow(id, true, "清单里没见到")).join("");
+  const allowHtml = allowRows || (Array.isArray(d.plugins)
+    ? '<p class="sc-empty">宿主插件清单里没有别的插件（自诊自己那几个不列）。</p>'
+    : '<p class="sc-empty">宿主插件清单读不到，页面退回到只显示已选。</p>');
 const checkDesc = (m: number) => `开着：每 ${m} 分钟自己巡检一遍，修复档「自主修」才顺手修，其它档只记不改。关着：到点不跑，手动「巡检一次」「按当前修复档跑一次」照常能用。`;
   const repairs: any[] = Array.isArray(d.repairs) ? d.repairs.slice(-12).reverse() : [];
 
@@ -364,14 +400,14 @@ const checkDesc = (m: number) => `开着：每 ${m} 分钟自己巡检一遍，�
 <link rel="stylesheet" href="/ui/styles.css">
 <style>
 body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);margin:0}
-.sc-wrap{padding:22px 30px;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
+.sc-wrap{padding:22px clamp(14px,2.2vw,30px);width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
 .sc-lead{margin:0 0 16px;color:var(--muted);font-size:13px}
 .sc-lead b{color:var(--text);font-weight:600}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin:0 0 16px;overflow:hidden}
 .panel-header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .panel-header h2{margin:0;font-size:14px;font-weight:600}
 .panel-body{padding:14px 18px}
-.sc-subs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.sc-subs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
 .sc-sub{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .sc-sub h3{margin:0;font-size:14px;font-weight:600}
 .sc-sub h3 code{font-size:12px;color:var(--muted);font-weight:400;margin-left:6px}
@@ -405,7 +441,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-st-done{background:rgba(45,157,120,.12);color:var(--green)}
 .sc-st-stopped{background:rgba(129,134,150,.14);color:var(--muted)}
 .sc-empty{color:var(--muted);font-size:13px;padding:2px 0;margin:0}
-.sc-block{margin:0 0 18px}
+.sc-block{margin:0 0 18px;min-width:0}
 .sc-sw-row{display:flex;align-items:center;gap:12px;margin:6px 0 0}
 .sc-sw{position:relative;flex:none;width:50px;height:26px;padding:0;border:none;border-radius:999px;background:#c7ccd4;cursor:pointer;transition:background .18s ease;font:inherit}
 .sc-sw:hover{filter:brightness(1.03)}
@@ -414,6 +450,10 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-sw.on .sc-sw-knob{left:27px}
 .sc-sw-txt{font-size:15px;color:var(--muted)}
 .sc-sw.on + .sc-sw-txt{color:var(--text,inherit);font-weight:600}
+.sc-allow{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:0 22px}
+.sc-allow-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+.sc-allow-id{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}
+.sc-allow-row .sc-dimtxt{flex:none}
 
 .sc-block-h{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;margin-bottom:2px}
 .sc-cur{color:var(--accent);font-weight:600}
@@ -426,7 +466,12 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 .sc-err{color:#dc2626}
 .btn{display:inline-block;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);text-decoration:none;font-size:13px;cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-@media (max-width:640px){.sc-wrap{padding:14px}.sc-table{display:block;overflow-x:auto}}
+.sc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:0 28px;align-items:start}
+.sc-grid>*{min-width:0}
+.sc-grid>.opts,.sc-grid>.sc-actions,.sc-grid>.sc-own{grid-column:1/-1}
+.sc-tbl{overflow-x:auto;max-width:100%}
+@media (max-width:1100px){.sc-allow{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}}
+@media (max-width:640px){.sc-wrap{padding:14px}.sc-table{display:block;overflow-x:auto}.sc-allow{grid-template-columns:1fr}}
 </style></head>
 <body><div class="sc-wrap">
 <p class="sc-lead"><b>自诊</b>是我的自主层：没人催也能自己看见、自己判断、自己动手的那一层。干活的都在子插件里，点进去用；这一页是总览——巡检快照、修复档位、修复留痕。</p>
@@ -458,6 +503,7 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
 </div><div class="panel-body" id="snap">${snapBody}<div id="imsg"></div></div></section>
 
 <section class="panel"><div class="panel-header"><h2>修复档位</h2></div><div class="panel-body">
+<div class="sc-grid">
 <div class="sc-block">
   <div class="sc-block-h">定时巡检</div>
   <div class="sc-sw-row"><button type="button" class="sc-sw${checkEnabled ? " on" : ""}" id="check_switch" role="switch" aria-checked="${checkEnabled ? "true" : "false"}" aria-label="定时巡检"><span class="sc-sw-knob"></span></button><span class="sc-sw-txt" id="check_state">${checkEnabled ? "开 · 到点自己巡检" : "关 · 只靠手动"}</span></div>
@@ -474,14 +520,21 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
   <input class="sc-range" type="range" id="check_minutes" min="5" max="120" step="5" value="${esc(checkMinutes)}" aria-label="巡检间隔（分钟）">
   <p class="sc-desc">多久自己巡检一次（5–120 分钟，默认 15）。巡检很轻：读一次 /api/status、看几个端口，不调模型。修复档选「自主修」时，巡检才会动手。</p>
 </div>
+</div>
 <div class="sc-actions"><button class="btn primary" id="save">保存</button><span id="msg"></span></div>
 </div></section>
 
+<section class="panel"><div class="panel-header"><h2>自主修名单</h2><span class="sc-dimtxt">只 reload 打勾的这些；默认空＝谁都不自动动</span></div><div class="panel-body">
+<p class="sc-desc">修复档选「自主修」时，巡检只会 reload 这里开着的插件（没开的一个都不动）。名单从宿主插件清单读；开关点了立刻保存。</p>
+<div id="allow_list" class="sc-allow">${allowHtml}</div>
+<div class="sc-actions"><span id="amsg" class="sc-dimtxt"></span></div>
+</div></section>
+
 <section class="panel"><div class="panel-header"><h2>修复留痕</h2><span class="sc-dimtxt">最近 12 条</span></div><div class="panel-body">
-<table class="sc-table"><thead><tr><th>时间</th><th>动作</th><th>目标</th><th>成没成</th><th>说明</th></tr></thead><tbody>${
+<div class="sc-tbl"><table class="sc-table"><thead><tr><th>时间</th><th>动作</th><th>目标</th><th>成没成</th><th>说明</th></tr></thead><tbody>${
     repairRows ||
     '<tr><td colspan="5" class="sc-empty">还没修过什么。等巡检发现不健康的插件或没在听的服务，再来。</td></tr>'
-  }</tbody></table>
+  }</tbody></table></div>
 </div></section>
 </div>
 <script>
@@ -513,6 +566,34 @@ body{font:14px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;background:
     }catch(e){ msg.className="sc-err"; msg.textContent="保存失败："+(e&&e.message||e); }
   }
   document.getElementById("save").onclick=saveCfg;
+  var al=document.getElementById("allow_list"), amsg=document.getElementById("amsg");
+  if(al){
+    // 点一下立刻存：请求排成一队，前一条没完不发下一条，免得乱序把刚点的又盖回去；
+    // 存失败就把这一下退回去（开关不能看着是开、其实没存上）。
+    var alChain=Promise.resolve();
+    al.addEventListener("click", function(ev){
+      var b=ev.target && ev.target.closest ? ev.target.closest(".sc-sw") : null;
+      if(!b || !b.dataset || !b.dataset.id) return;
+      var want = b.classList.toggle("on"); b.setAttribute("aria-checked", want?"true":"false");
+      b.disabled=true;
+      alChain = alChain.then(async function(){
+        var ids=[]; var all=al.querySelectorAll(".sc-sw.on"); for(var i=0;i<all.length;i++) ids.push(all[i].dataset.id);
+        try{
+          var r=await fetch("/plugins/selfcare/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reload_allow:ids})});
+          var j=await r.json();
+          if(j && j.ok){ if(amsg){ amsg.className="sc-dimtxt"; amsg.textContent="已保存：名单 "+ids.length+" 个"; } }
+          else {
+            if(b.classList.contains("on")===want){ b.classList.toggle("on"); b.setAttribute("aria-checked", (!want)?"true":"false"); }
+            if(amsg){ amsg.className="sc-err"; amsg.textContent="保存失败："+((j&&j.error)||""); }
+          }
+        }catch(e){
+          if(b.classList.contains("on")===want){ b.classList.toggle("on"); b.setAttribute("aria-checked", (!want)?"true":"false"); }
+          if(amsg){ amsg.className="sc-err"; amsg.textContent="保存失败："+(e&&e.message||e); }
+        }
+        b.disabled=false;
+      });
+    });
+  }
   if(ceBtn) ceBtn.onclick=async function(){ ceOn=!ceOn; paintCe(); await saveCfg(); };
 
   var ins=document.getElementById("inspect"), imsg=document.getElementById("imsg");

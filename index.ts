@@ -32,8 +32,8 @@ const HOST_ROOT = resolve(HERE, "..", "..");
 
 const REPAIR_MODES = ["observe", "ask", "auto"] as const;
 type RepairMode = (typeof REPAIR_MODES)[number];
-type Cfg = { repair_mode: RepairMode; check_minutes: number; check_enabled: boolean };
-const CFG_DEFAULTS: Cfg = { repair_mode: "observe", check_minutes: 15, check_enabled: true };
+type Cfg = { repair_mode: RepairMode; check_minutes: number; check_enabled: boolean; reload_allow: string[] };
+const CFG_DEFAULTS: Cfg = { repair_mode: "observe", check_minutes: 15, check_enabled: true, reload_allow: [] };
 const SELF_IDS = new Set(["selfcare", "selfcare/loop", "selfcare/wake"]);
 
 type ServiceDef = {
@@ -88,7 +88,11 @@ function normCfg(raw: any): Cfg {
     : CFG_DEFAULTS.repair_mode;
   const n = Number(input.check_minutes);
   const cm = Number.isFinite(n) ? Math.min(120, Math.max(5, Math.round(n))) : CFG_DEFAULTS.check_minutes;
-  return { repair_mode: rm, check_minutes: cm, check_enabled: input.check_enabled !== false };
+  const allowRaw: string[] = Array.isArray(input.reload_allow)
+    ? input.reload_allow.filter((x: any): x is string => typeof x === "string")
+    : CFG_DEFAULTS.reload_allow;
+  const allow: string[] = allowRaw.map((x: string) => x.trim()).filter((x: string) => !!x).filter((x: string, i: number, arr: string[]) => arr.indexOf(x) === i);
+  return { repair_mode: rm, check_minutes: cm, check_enabled: input.check_enabled !== false, reload_allow: allow };
 }
 
 /** 宿主自己的 HTTP 地址与登录密码（读宿主 config/config.json）。 */
@@ -429,15 +433,18 @@ export async function apply(ctx: Context) {
     }
   };
 
-  /** 自主修（档位 auto 时由定时巡检调用）：只 reload 不健康的插件（不起服务），同一目标 10 分钟内最多两次。 */
+  /** 自主修（档位 auto 时由定时巡检调用）：只 reload 名单里的不健康插件（不起服务），同一目标 10 分钟内最多两次。
+   *  名单 reload_allow 为空就谁都不自动动——默认空。 */
   const autoRepair = async (snap: Snapshot): Promise<RepairRecord[]> => {
     const done: RepairRecord[] = [];
     const recent = loadRepairs().filter((r) => Date.now() - Date.parse(r.at) < 10 * 60_000);
     const tried = (target: string) => recent.filter((r) => r.target === target).length;
+    const allow = new Set(cfg.reload_allow);
     for (const u of snap.plugins.unhealthy) {
       if (!u.id) continue;
       if (SELF_IDS.has(u.id)) continue;
       if (u.id === "(宿主)") continue;
+      if (!allow.has(u.id)) continue;
       if (tried(u.id) >= 2) continue;
       let rec: RepairRecord;
       try {
@@ -519,19 +526,32 @@ export async function apply(ctx: Context) {
   });
 
   // ── 页面 ────────────────────────────────────────────────
-  const buildHome = () => {
+  const buildHome = async () => {
     const loops = readJson<any[]>(join(HERE, "sub", "loop", "data", "loops.json"), []);
     const status = readJson<Snapshot | null>(STATUS_FILE, null);
     const repairs = loadRepairs();
     const services = loadServices().map((s) => ({ name: s.name, label: s.label || s.name, note: s.note }));
     const wakeCfg = readJson<any>(join(HERE, "sub", "wake", "data", "config.json"), null);
     const profiles: any[] = Array.isArray(wakeCfg?.profiles) ? wakeCfg.profiles : [];
+    // 自主修名单：读宿主插件清单（插件 id + 名字），读不到就只显示已选的那几条
+    let plugins: { id: string; status?: string }[] | null = null;
+    try {
+      const st = await hostCall("/api/status");
+      if (st.ok && Array.isArray(st.json?.plugins))
+        plugins = st.json.plugins
+          .filter((p: any) => p && p.id && !SELF_IDS.has(String(p.id)))
+          .map((p: any) => ({ id: String(p.id), status: String(p.status ?? "") }))
+          .sort((a: any, b: any) => a.id.localeCompare(b.id));
+    } catch {
+      /* 拿不到清单：页面会退回只显示已选 */
+    }
     return renderSelfcareHomePage({
       loops: Array.isArray(loops) ? loops : [],
       snapshot: status,
       cfg,
       repairs,
       services,
+      plugins,
       wake: { profiles: profiles.length, enabled: profiles.filter((p) => p?.enabled === true).length },
     });
   };
@@ -539,9 +559,16 @@ export async function apply(ctx: Context) {
   ctx.web.page(
     "/plugins/selfcare/",
     async (_req: any, res: any) => {
-      const html = buildHome();
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
-      res.end(html);
+      try {
+        const html = await buildHome();
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(html);
+      } catch (error: any) {
+        // 页面拼不出来时别让请求挂着不回：给一段能看懂的错，日志记一句
+        log(`页面渲染失败：${error?.message ?? error}`);
+        if (!res.headersSent) res.writeHead(500, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(`<h3>自诊页面渲染失败</h3><p>${String(error?.message ?? error).replace(/[&<>]/g, (c: string) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" } as any)[c] ?? c)}</p>`);
+      }
     },
     { title: "自诊", navigation: true },
   );
