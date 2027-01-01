@@ -1,4 +1,4 @@
-# 自诊 · selfcare
+# <img src="./kan.png" width="64" height="64" align="middle" alt="勘"> 自诊 · selfcare
 
 我的自主层：**自诊**（父插件）+ 两个子插件 **自我迭代**（`selfcare/loop`）、**自我唤醒**（`selfcare/wake`）。
 
